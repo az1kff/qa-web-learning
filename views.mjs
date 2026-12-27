@@ -1,9 +1,10 @@
+import { offerSummary } from './offer.mjs';
 import { diagnostics, lessons, sections, lessonById, projectSteps, references } from './course.mjs';
-import { dueLessons, emptyProgress, skillStatus } from './state.mjs';
+import { dueLessons, emptyProgress, skillStatus } from './state.mjs?v=5';
 import { labs } from './practice.mjs';
 
 export const NAV = [
-  ['today', 'Сегодня', '⌂'], ['route', 'Маршрут', '≡'], ['repeat', 'Повтор', '↻'],
+  ['today', 'Сегодня', '⌂'], ['offer', 'Первый оффер', '◎'], ['route', 'Маршрут', '≡'], ['repeat', 'Повтор', '↻'],
   ['project', 'Проект', '□'], ['career', 'Карьера', '↗'],
 ];
 
@@ -78,6 +79,7 @@ export function todayView(model) {
   const due = dueLessons(model, lessons).length;
   return `<div class="today-head"><div><p class="date">${esc(formatDate(Date.now()))}</p><h1>Сегодня</h1></div>
     <a class="track-choice" href="#data">Трек · ${model.track === 'qa' ? 'Сначала QA' : 'Сначала веб'}</a></div>
+    ${offerSummary(model)}
     <section class="hero"><div class="hero-copy"><span class="kicker">${esc(recommended.tag)}</span>
       <h2>${esc(recommended.title)}</h2><p>${esc(recommended.description)}</p>
       ${anchor(recommended.href, recommended.label)}
@@ -103,7 +105,7 @@ export function todayView(model) {
 export function routeView(model, filter) {
   const isSection = sections.some(item => item.id === filter);
   const tabs = `<nav class="tabs" aria-label="Модули маршрута">${navTab('#route','Все модули', !isSection)}${sections.map(item => navTab(url('route',item.id),item.title,item.id === filter)).join('')}</nav>`;
-  return pageHead('Маршрут', 'Переходи от коротких упражнений к работе в проекте. У каждой темы сохраняется своя история практики.') + tabs
+  return pageHead('Маршрут', 'Переходи от коротких упражнений к работе в проекте. У каждой темы сохраняется своя история практики.') + offerSummary(model) + tabs
     + (isSection ? sections.filter(section => section.id === filter) : sections).map(section => {
       const course = lessons.filter(item => item.section === section.id);
       return `<section class="panel"><div class="section-heading"><h2>${esc(section.title)}</h2><span class="kicker">${section.code}</span></div>
@@ -231,6 +233,7 @@ export function projectView(model, lessonId) {
 export function careerView(model) {
   const course = lessons.filter(item => item.section === 'career');
   return pageHead('Карьера', 'Подготовь отдельные подтверждённые работы для выбранной роли и запиши, что узнал из откликов.')
+    + offerSummary(model)
     + `<div class="split"><section class="panel"><h2>Подготовка</h2><div class="stack">${course.map(lesson=>lessonCard(model,lesson)).join('')}</div></section>
     <section class="panel"><h2>Новый отклик</h2><form class="stack" data-form="application">
       ${namedField('company','Компания','',{max:100,required:true})}${namedField('position','Роль','',{max:140,required:true})}
@@ -251,10 +254,10 @@ export function dataView(model, storage, imported) {
       <div class="field"><label for="track">Ветка после фундамента</label><select id="track" name="track">${option('qa','Сначала ручной QA',model.track)}${option('web','Сначала веб-разработка',model.track)}</select></div>
       <div class="cluster"><button type="submit" class="button">Сохранить ветку</button></div></form>
       <p class="muted small" style="margin-top:13px">${esc(storage)}</p></section>
-    <div class="stack"><section class="panel"><h2>Экспорт</h2><p class="muted">Копия содержит черновики, ответы, повторы и ссылки на работы. Исходники работ хранятся в своих папках.</p><div class="cluster">
+    <div class="stack"><section class="panel"><h2>Экспорт</h2><p class="muted">Копия содержит план «Первый оффер», правки резюме, черновики, ответы, повторы и ссылки на работы. Исходники работ хранятся в своих папках.</p><div class="cluster">
     <button class="button" type="button" data-action="export">Скачать JSON</button></div></section>
-    <section class="panel"><h2>Восстановление</h2><div class="field" style="margin-top:12px"><label for="backup-file">Выбрать резервную копию JSON</label><input id="backup-file" name="backup-file" type="file" accept=".json,application/json"></div>
-    <div id="import-preview" aria-live="polite">${imported ? `<div class="callout"><strong>Копия прочитана</strong><p>Попыток · ${copyCount}. Работ · ${imported.works.length}. Откликов · ${imported.applications.length}.</p><p>Перед восстановлением сохрани текущую копию.</p><div class="cluster"><button class="button" type="button" data-action="restore">Восстановить данные</button><button type="button" class="button subtle" data-action="cancel-restore">Отмена</button></div></div>` : ''}</div></section></div></div>`;
+    <section class="panel"><h2>Восстановление</h2><p>Для переноса из отдельного «Первого оффера» выбери его JSON. Совпадающие поля плана заменятся, уроки и журнал останутся на месте.</p><div class="field" style="margin-top:12px"><label for="backup-file">Выбрать резервную копию JSON</label><input id="backup-file" name="backup-file" type="file" accept=".json,application/json"></div>
+    <div id="import-preview" aria-live="polite">${imported ? `<div class="callout"><strong>${imported.offerOnly ? "Обновится только «Первый оффер»" : "Копия прочитана"}</strong><p>Попыток · ${copyCount}. Работ · ${imported.works.length}. Откликов · ${imported.applications.length}.</p><p>Перед восстановлением сохрани текущую копию.</p><div class="cluster"><button class="button" type="button" data-action="restore">Восстановить данные</button><button type="button" class="button subtle" data-action="cancel-restore">Отмена</button></div></div>` : ''}</div></section></div></div>`;
 }
 
 export function resourceView() {

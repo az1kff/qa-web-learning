@@ -1,10 +1,11 @@
+import { offerView, updateProgress, offerAction } from './offer.mjs';
 import { diagnostics, lessonById } from './course.mjs';
 import { labs } from './practice.mjs';
-import { cleanModel, emptyProgress, loadModel, newModel, persistModel, submitAttempt } from './state.mjs';
+import { readBackup, emptyProgress, loadModel, newModel, persistModel, submitAttempt } from './state.mjs?v=5';
 import {
   APPLICATIONS, LEVELS, careerView, dataView, diagnosisView, esc, lessonView, navHTML,
   projectView, renderResult, repeatView, resourceView, routeView, todayView,
-} from './views.mjs';
+} from './views.mjs?v=5';
 
 const main = document.querySelector('#main');
 const nav = document.querySelector('#nav');
@@ -80,6 +81,15 @@ function render(moveFocus = false) {
   let selected = page;
   let label;
   switch (page) {
+    case 'offer': {
+      view = offerView(model, id, subpage, esc);
+      label = 'Первый оффер';
+      const key = id === 'week' ? 'tab' : id === 'cv' ? 'role' : null;
+      if (key && Number.isInteger(+subpage) && +subpage >= 1 && +subpage <= (key === 'tab' ? 12 : 6)) {
+        model.offer[key] = +subpage;
+      }
+      break;
+    }
     case 'route': view = routeView(model, id); label = 'Маршрут'; break;
     case 'diagnosis': view = diagnosisView(model, id); selected = 'today'; label = 'Диагностика'; break;
     case 'lesson': {
@@ -134,6 +144,18 @@ function readDraft(form) {
 }
 
 main.addEventListener('input', event => {
+  const field = event.target;
+  if (field.hasAttribute('data-offer')) {
+    if (field.type === 'checkbox') {
+      model.offer[field.id] = field.checked;
+      updateProgress(main, model.offer);
+      void save();
+    } else {
+      model.offer[field.id] = field.value;
+      scheduleSave();
+    }
+    return;
+  }
   const form = event.target.closest('form[data-form="lesson"]');
   if (form) {
     const { key } = readDraft(form);
@@ -290,6 +312,10 @@ function downloadBackup(prefix = 'progress') {
 }
 
 main.addEventListener('change', async event => {
+  if (event.target.hasAttribute('data-offer-select')) {
+    go(event.target.value);
+    return;
+  }
   if (event.target.id !== 'backup-file') return;
   const file = event.target.files?.[0];
   imported = null;
@@ -299,7 +325,7 @@ main.addEventListener('change', async event => {
   }
   try {
     if (file.size > MAX_BACKUP_BYTES) throw new Error('Выбери JSON-копию меньше 64 МБ.');
-    imported = cleanModel(JSON.parse(await file.text()));
+    imported = readBackup(JSON.parse(await file.text()), model);
     render();
   } catch (error) {
     const preview = document.querySelector('#import-preview');
@@ -314,6 +340,10 @@ main.addEventListener('click', async event => {
   button.disabled = true;
   try {
     const action = button.dataset.action;
+    if (action.startsWith('offer-')) {
+      await offerAction(button, tell);
+      return;
+    }
     if (['hint','solution','fresh','lab'].includes(action)) {
       const context = readDraft(button.form);
       const { progress, draft, lesson, mode, key } = context;
@@ -352,7 +382,7 @@ main.addEventListener('click', async event => {
       await queue;
       const previous = model;
       downloadBackup('before-restore');
-      model = { ...imported, rev: previous.rev };
+      model = imported.offerOnly ? { ...previous, offer: imported.offer } : { ...imported, rev: previous.rev };
       if (await save()) {
         imported = null;
         latestLab.clear();

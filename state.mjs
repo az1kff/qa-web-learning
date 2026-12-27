@@ -16,7 +16,7 @@ const stringMap = value => Object.fromEntries(Object.entries(record(value)).slic
   .map(([key, item]) => [key, text(item)]));
 
 export function newModel() {
-  return { version: 1, rev: 0, diagnosis: {}, lessons: {}, works: [], applications: [], track: 'qa' };
+  return { version: 1, rev: 0, diagnosis: {}, lessons: {}, works: [], applications: [], offer: {}, track: 'qa' };
 }
 
 function cleanDraft(input) {
@@ -70,6 +70,7 @@ export function cleanModel(input) {
   }
   const model = newModel();
   model.rev = time(input.rev);
+  model.offer = cleanOffer(input.offer);
   model.track = input.track === 'web' ? 'web' : 'qa';
   model.diagnosis = Object.fromEntries(Object.entries(input.diagnosis).slice(0, 30)
     .filter(([key]) => EXERCISE_ID.test(key))
@@ -186,4 +187,23 @@ export async function persistModel(snapshot, expectedRevision) {
   } finally {
     db.close();
   }
+}
+
+export function cleanOffer(value) {
+  const offer = {};
+  for (const [key, item] of Object.entries(record(value))) {
+    if (/^task([0-9]|1[01])-[0-4]$/.test(key) && typeof item === 'boolean') offer[key] = item;
+    if (/^(answer|journal|note([0-9]|1[01])|(draft|letter)[0-5])$/.test(key) && typeof item === 'string') offer[key] = text(item);
+    if ((key === 'tab' || key === 'role') && Number.isInteger(item) && item >= 1 && item <= (key === 'tab' ? 12 : 6)) offer[key] = item;
+  }
+  return offer;
+}
+
+export function readBackup(input, current) {
+  if (input?.version !== 1 || !isRecord(input.data) || 'lessons' in input) return cleanModel(input);
+  const offer = cleanOffer(input.data);
+  if (!Object.keys(offer).length || Object.keys(offer).length !== Object.keys(input.data).length) {
+    throw new Error('Формат копии «Первого оффера» не распознан.');
+  }
+  return { ...current, offer: { ...current.offer, ...offer }, offerOnly: true };
 }
